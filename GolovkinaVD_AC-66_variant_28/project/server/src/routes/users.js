@@ -1,0 +1,2 @@
+import {Router} from 'express';import {prisma} from '../lib/prisma.js';import {auth} from '../middleware/auth.js';
+const r=Router();r.get('/me',auth,async(req,res,next)=>{try{const user=await prisma.user.findUnique({where:{id:req.user.id},select:{id:true,email:true,role:true,status:true,createdAt:true}});if(!user||user.status!=='ACTIVE')return res.status(403).json({error:'Учётная запись недоступна'});res.json(user);}catch(e){next(e);}});export default r;

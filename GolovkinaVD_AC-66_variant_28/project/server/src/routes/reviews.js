@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import { prisma } from '../lib/prisma.js';
+import { auth } from '../middleware/auth.js';
+import { calculateNextReview } from '../services/sm2.js';
+import { broadcastToUser } from '../lib/events.js';
+const r=Router();r.use(auth);
+r.get('/due',async(req,res,next)=>{try{const now=new Date();const data=await prisma.userCard.findMany({where:{ownerId:req.user.id,OR:[{dueDate:null},{dueDate:{lte:now}}]},orderBy:{dueDate:'asc'},take:100});res.json({total:data.length,data});}catch(e){next(e);}});
+r.post('/',async(req,res,next)=>{try{const cardId=Number(req.body.cardId),grade=Number(req.body.grade);const card=await prisma.userCard.findFirst({where:{id:cardId,ownerId:req.user.id}});if(!card)return res.status(404).json({error:'Карточка не найдена'});const next=calculateNextReview({grade,repetitionCount:card.repetitionCount,intervalDays:card.intervalDays,easeFactor:card.easeFactor});const review=await prisma.$transaction(async tx=>{const saved=await tx.userCard.update({where:{id:card.id},data:{...next,lastReviewedAt:new Date(),status:next.repetitionCount>=5?'known':'learning'}});return tx.review.create({data:{userId:req.user.id,cardId:card.id,grade,intervalBefore:card.intervalDays,intervalAfter:next.intervalDays}});});broadcastToUser(req.user.id,{type:'review_completed',cardId:card.id,nextReviewAt:next.dueDate});res.status(201).json({review,nextReview:next});}catch(e){if(e.message.includes('Оценка'))return res.status(422).json({error:e.message});next(e);}});
+r.get('/history',async(req,res,next)=>{try{const data=await prisma.review.findMany({where:{userId:req.user.id},include:{card:true},orderBy:{reviewedAt:'desc'},take:100});res.json(data);}catch(e){next(e);}});
+export default r;

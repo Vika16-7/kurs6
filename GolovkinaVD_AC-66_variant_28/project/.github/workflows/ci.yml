@@ -1,0 +1,77 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: govoryu_test
+          POSTGRES_USER: govoryu
+          POSTGRES_PASSWORD: test_password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U govoryu -d govoryu_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://govoryu:test_password@localhost:5432/govoryu_test?schema=public
+      JWT_SECRET: ci_secret_key_at_least_32_characters_long
+      CORS_ORIGIN: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - name: Install server dependencies
+        working-directory: server
+        run: npm install
+      - name: Generate Prisma Client
+        working-directory: server
+        run: npx prisma generate
+      - name: Prepare test database
+        working-directory: server
+        run: npx prisma migrate deploy
+      - name: Server tests
+        working-directory: server
+        run: npm test
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+      - name: Client lint
+        working-directory: client
+        run: npm run lint
+      - name: Client tests
+        working-directory: client
+        run: npm test
+      - name: Client production build
+        working-directory: client
+        run: npm run build
+  images:
+    needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_owner != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./server
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/govoryu-krasivo-server:latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./client
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/govoryu-krasivo-client:latest

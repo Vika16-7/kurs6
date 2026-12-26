@@ -1,0 +1,134 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: govoryu-krasivo }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: govoryu-config, namespace: govoryu-krasivo }
+data:
+  PORT: "4000"
+  NODE_ENV: production
+  CORS_ORIGIN: https://govoryu.example.edu
+  REDIS_URL: redis://redis:6379
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: govoryu-secret, namespace: govoryu-krasivo }
+type: Opaque
+stringData:
+  POSTGRES_DB: govoryu_krasivo
+  POSTGRES_USER: govoryu
+  POSTGRES_PASSWORD: CHANGE_ME_BEFORE_DEPLOY
+  DATABASE_URL: postgresql://govoryu:CHANGE_ME_BEFORE_DEPLOY@postgres:5432/govoryu_krasivo?schema=public
+  JWT_SECRET: CHANGE_ME_TO_A_RANDOM_SECRET_OF_32_CHARS_OR_MORE
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: postgres-pvc, namespace: govoryu-krasivo }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, namespace: govoryu-krasivo }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, valueFrom: { secretKeyRef: { name: govoryu-secret, key: POSTGRES_DB } } }
+            - { name: POSTGRES_USER, valueFrom: { secretKeyRef: { name: govoryu-secret, key: POSTGRES_USER } } }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: govoryu-secret, key: POSTGRES_PASSWORD } } }
+          volumeMounts: [{ name: postgres-storage, mountPath: /var/lib/postgresql/data }]
+      volumes: [{ name: postgres-storage, persistentVolumeClaim: { claimName: postgres-pvc } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: govoryu-krasivo }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432, targetPort: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis, namespace: govoryu-krasivo }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers: [{ name: redis, image: redis:7-alpine, ports: [{ containerPort: 6379 }] }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis, namespace: govoryu-krasivo }
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379, targetPort: 6379 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: server, namespace: govoryu-krasivo }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: server } }
+  template:
+    metadata: { labels: { app: server } }
+    spec:
+      containers:
+        - name: server
+          image: ghcr.io/OWNER/govoryu-krasivo-server:latest
+          ports: [{ containerPort: 4000 }]
+          envFrom: [{ configMapRef: { name: govoryu-config } }]
+          env:
+            - { name: JWT_SECRET, valueFrom: { secretKeyRef: { name: govoryu-secret, key: JWT_SECRET } } }
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: govoryu-secret, key: DATABASE_URL } } }
+          readinessProbe: { httpGet: { path: /health, port: 4000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /health, port: 4000 }, initialDelaySeconds: 20, periodSeconds: 20 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: server, namespace: govoryu-krasivo }
+spec:
+  selector: { app: server }
+  ports: [{ port: 4000, targetPort: 4000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: client, namespace: govoryu-krasivo }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: client } }
+  template:
+    metadata: { labels: { app: client } }
+    spec:
+      containers: [{ name: client, image: ghcr.io/OWNER/govoryu-krasivo-client:latest, ports: [{ containerPort: 80 }] }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: client, namespace: govoryu-krasivo }
+spec:
+  selector: { app: client }
+  ports: [{ port: 80, targetPort: 80 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: govoryu-ingress, namespace: govoryu-krasivo }
+spec:
+  rules:
+    - host: govoryu.example.edu
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: client, port: { number: 80 } } }

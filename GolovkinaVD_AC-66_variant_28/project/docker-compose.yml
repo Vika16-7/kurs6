@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "55432:5432"
+    environment:
+      POSTGRES_DB: govoryu_krasivo
+      POSTGRES_USER: govoryu
+      POSTGRES_PASSWORD: govoryu_local_password
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U govoryu -d govoryu_krasivo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis_data:/data"]
+  server:
+    build: ./server
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://govoryu:govoryu_local_password@db:5432/govoryu_krasivo?schema=public
+      JWT_SECRET: local_dev_secret_replace_this_with_32_or_more_characters
+      JWT_EXPIRES_IN: 8h
+      CORS_ORIGIN: http://localhost:8080
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports: ["4000:4000"]
+  client:
+    build: ./client
+    depends_on: [server]
+    ports: ["8080:80"]
+volumes:
+  postgres_data:
+  redis_data:

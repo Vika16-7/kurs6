@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  passwordHash String
+  role         String     @default("USER")
+  status       String     @default("ACTIVE")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  cards        UserCard[]
+  decks        Deck[]
+  reviews      Review[]
+  testResults  TestResult[]
+}
+
+model DictionaryCard {
+  id          Int        @id @default(autoincrement())
+  word        String     @unique
+  translation String
+  example     String?
+  createdAt   DateTime   @default(now())
+  userCards   UserCard[]
+}
+
+model Deck {
+  id          Int        @id @default(autoincrement())
+  title       String
+  description String?
+  isPublic    Boolean    @default(false)
+  ownerId     Int?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  owner       User?      @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  cards       UserCard[]
+  tests       Test[]
+  @@index([ownerId])
+}
+
+model UserCard {
+  id               Int          @id @default(autoincrement())
+  word             String
+  translation      String
+  example          String?
+  status           String       @default("new")
+  dueDate          DateTime?
+  repetitionCount  Int          @default(0)
+  intervalDays     Int          @default(0)
+  easeFactor       Float        @default(2.5)
+  lastReviewedAt   DateTime?
+  ownerId          Int
+  deckId           Int?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  dictionaryCardId Int?
+  owner            User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  dictionaryCard   DictionaryCard? @relation(fields: [dictionaryCardId], references: [id], onDelete: SetNull)
+  deck             Deck?        @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  reviews          Review[]
+  testQuestions    TestQuestion[]
+  @@unique([ownerId, dictionaryCardId])
+  @@index([ownerId, dueDate])
+  @@index([deckId])
+}
+
+model Review {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  cardId        Int
+  grade         Int
+  intervalBefore Int
+  intervalAfter Int
+  reviewedAt    DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card          UserCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  @@index([userId, reviewedAt])
+  @@index([cardId])
+}
+
+model Test {
+  id          Int            @id @default(autoincrement())
+  title       String
+  description String?
+  deckId      Int?
+  isPublished Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  deck        Deck?          @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  questions   TestQuestion[]
+  results     TestResult[]
+}
+
+model TestQuestion {
+  id             Int      @id @default(autoincrement())
+  testId         Int
+  cardId         Int?
+  prompt         String
+  correctAnswer  String
+  options        Json?
+  test           Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  card           UserCard? @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  @@index([testId])
+}
+
+model TestResult {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  testId      Int
+  score       Int
+  total       Int
+  answers     Json
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test        Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  @@index([userId, completedAt])
+}
