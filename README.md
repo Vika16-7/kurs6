@@ -181,7 +181,7 @@ Workflow: `.github/workflows/ci.yml`. Для бонуса CI необходим�
 
 - `CHANGE_ME_BEFORE_DEPLOY` на пароль PostgreSQL;
 - `CHANGE_ME_TO_A_RANDOM_SECRET_OF_32_CHARS_OR_MORE` на случайный JWT-секрет;
-- `OWNER` в адресах GHCR на владельца GitHub-репозитория;
+- `vika16-7` в адресах GHCR на имя владельца репозитория строчными буквами, если образы публикуются из другого репозитория (то же имя указано в `.github/workflows/ci.yml`);
 - `govoryu.example.edu` на домен и настроить Ingress Controller.
 
 Применение:

@@ -87,7 +87,7 @@ spec:
     spec:
       containers:
         - name: server
-          image: ghcr.io/OWNER/govoryu-krasivo-server:latest
+          image: ghcr.io/vika16-7/govoryu-krasivo-server:latest
           ports: [{ containerPort: 4000 }]
           envFrom: [{ configMapRef: { name: govoryu-config } }]
           env:
@@ -112,7 +112,7 @@ spec:
   template:
     metadata: { labels: { app: client } }
     spec:
-      containers: [{ name: client, image: ghcr.io/OWNER/govoryu-krasivo-client:latest, ports: [{ containerPort: 80 }] }]
+      containers: [{ name: client, image: ghcr.io/vika16-7/govoryu-krasivo-client:latest, ports: [{ containerPort: 80 }] }]
 ---
 apiVersion: v1
 kind: Service

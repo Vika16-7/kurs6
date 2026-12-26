@@ -69,9 +69,9 @@ jobs:
         with:
           context: ./server
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/govoryu-krasivo-server:latest
+          tags: ghcr.io/vika16-7/govoryu-krasivo-server:latest
       - uses: docker/build-push-action@v6
         with:
           context: ./client
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/govoryu-krasivo-client:latest
+          tags: ghcr.io/vika16-7/govoryu-krasivo-client:latest
